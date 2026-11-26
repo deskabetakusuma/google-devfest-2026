@@ -112,6 +112,7 @@ main > section,
   display: flex;
   gap: 1.5rem;
   align-items: start;
+  min-height: 12rem;
   margin-block: 0;
   padding-block: 1.5rem;
   background: var(--pastel-yellow);
@@ -291,6 +292,7 @@ h2 { margin: 0 0 1.5rem; font-size: 1.75rem; }
   .search { max-width: none; }
   .featured { grid-template-columns: 1fr; gap: 1.75rem; padding-block: 2rem; }
   .topics, .site-footer { grid-template-columns: 1fr; }
+  .announcement { min-height: 19rem; }
   .announcement img { width: 64px; height: 64px; }
   .line { grid-template-columns: 5.5rem minmax(0, 1fr); }
   .line-episode { grid-column: 2; }

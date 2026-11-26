@@ -1,20 +1,15 @@
 const DATA_URL = '/shared/transcript.json';
-const FEATURED_URL = '/shared/featured.json';
 
-// Artificial delays for the workshop. They stand in for a slow content API
-// and a slow notices service, so the effects show up clearly in a local trace.
-const FEATURED_DELAY_MS = 600;
+// Artificial delay for the workshop. It stands in for a slow notices service,
+// so the effect shows up clearly in a local trace.
 const ANNOUNCEMENT_DELAY_MS = 2500;
 
-const heroImage = document.getElementById('hero-image');
 const input = document.getElementById('search');
 const status = document.getElementById('search-status');
 const results = document.getElementById('results');
 
 let lines = [];
 let renderToken = 0;
-
-const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (c) => ({
@@ -44,6 +39,12 @@ function yieldToMain() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+function yieldToPaint() {
+  return new Promise((resolve) =>
+    requestAnimationFrame(() => setTimeout(resolve, 0))
+  );
+}
+
 function filterLines(query) {
   return lines.filter((line) =>
     line.text.toLowerCase().includes(query) ||
@@ -59,6 +60,9 @@ function describeCount(count, query) {
   return `${count.toLocaleString('id')} baris cocok dengan “${query}”.`;
 }
 
+const RENDER_CHUNK_SIZE = 50;
+const TASK_BUDGET_MS = 50;
+
 async function renderResults(rawQuery) {
   const token = ++renderToken;
   const query = rawQuery.trim().toLowerCase();
@@ -70,34 +74,37 @@ async function renderResults(rawQuery) {
     return;
   }
 
+  // Yield before filtering and DOM updates so the keystroke paints first and rapid typing cancels stale work.
+  await yieldToMain();
+  if (token !== renderToken) return;
+
   const matches = filterLines(query);
   status.textContent = describeCount(matches.length, rawQuery.trim());
+  results.replaceChildren();
 
   let html = '';
-  let deadline = performance.now() + 50;
+  let count = 0;
+  let deadline = performance.now() + TASK_BUDGET_MS;
   for (const line of matches) {
     html += lineCard(line);
-    if (performance.now() >= deadline) {
-      await yieldToMain();
+    count += 1;
+    if (count >= RENDER_CHUNK_SIZE || performance.now() >= deadline) {
+      results.insertAdjacentHTML('beforeend', html);
+      html = '';
+      count = 0;
+      await yieldToPaint();
       if (token !== renderToken) return;
-      deadline = performance.now() + 50;
+      deadline = performance.now() + TASK_BUDGET_MS;
     }
   }
-  results.innerHTML = html;
-}
-
-async function showHero() {
-  const response = await fetch(FEATURED_URL);
-  const featured = await response.json();
-  await wait(FEATURED_DELAY_MS);
-  heroImage.alt = featured.hero.alt;
-  heroImage.src = new URL(featured.hero.src, response.url).href;
+  if (html) {
+    results.insertAdjacentHTML('beforeend', html);
+  }
 }
 
 function showAnnouncement() {
-  const notice = document.createElement('aside');
-  notice.className = 'announcement';
-  notice.setAttribute('aria-label', 'Pengumuman');
+  const notice = document.querySelector('.announcement');
+  if (!notice) return;
   notice.innerHTML = `
     <img src="/shared/images/cover.jpg" width="96" height="96" alt="">
     <div>
@@ -106,7 +113,6 @@ function showAnnouncement() {
       <p>Ikut ngobrol di kolom chat, atau kirim pertanyaan dan usul topik dengan tagar #ngobrolinweb.</p>
       <a href="#tentang">Tentang acara ini</a>
     </div>`;
-  document.querySelector('main').before(notice);
 }
 
 async function loadTranscript() {
@@ -129,6 +135,5 @@ document.addEventListener('click', (event) => {
 });
 input.form.addEventListener('submit', (event) => event.preventDefault());
 
-showHero();
 loadTranscript();
 requestAnimationFrame(() => setTimeout(showAnnouncement, ANNOUNCEMENT_DELAY_MS));
